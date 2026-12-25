@@ -576,6 +576,12 @@ func validateEvictionStrategy(ms *workloadv1alpha1.ModelServing) field.ErrorList
 
 func validateServingGroupEvictionBudget(ms *workloadv1alpha1.ModelServing, strategy *workloadv1alpha1.EvictionStrategySpec, fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList
+	if len(strategy.RoleMinAvailable) > 0 {
+		allErrs = append(allErrs, field.Invalid(fldPath.Child("roleMinAvailable"), strategy.RoleMinAvailable, "roleMinAvailable requires protectionLevel Role"))
+	}
+	if len(strategy.RoleMaxUnavailable) > 0 {
+		allErrs = append(allErrs, field.Invalid(fldPath.Child("roleMaxUnavailable"), strategy.RoleMaxUnavailable, "roleMaxUnavailable requires protectionLevel Role"))
+	}
 	if strategy.MinAvailable == nil && strategy.MaxUnavailable == nil {
 		return append(allErrs, field.Required(fldPath, "one of minAvailable or maxUnavailable is required when evictionStrategy.protectionLevel is ServingGroup"))
 	}
@@ -615,6 +621,12 @@ func validateServingGroupEvictionBudget(ms *workloadv1alpha1.ModelServing, strat
 
 func validateRoleEvictionBudget(ms *workloadv1alpha1.ModelServing, strategy *workloadv1alpha1.EvictionStrategySpec, fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList
+	if strategy.MinAvailable != nil {
+		allErrs = append(allErrs, field.Invalid(fldPath.Child("minAvailable"), strategy.MinAvailable, "minAvailable requires protectionLevel ServingGroup"))
+	}
+	if strategy.MaxUnavailable != nil {
+		allErrs = append(allErrs, field.Invalid(fldPath.Child("maxUnavailable"), strategy.MaxUnavailable, "maxUnavailable requires protectionLevel ServingGroup"))
+	}
 	if len(strategy.RoleMinAvailable) == 0 && len(strategy.RoleMaxUnavailable) == 0 {
 		return append(allErrs, field.Required(fldPath, "one of roleMinAvailable or roleMaxUnavailable is required when evictionStrategy.protectionLevel is Role"))
 	}

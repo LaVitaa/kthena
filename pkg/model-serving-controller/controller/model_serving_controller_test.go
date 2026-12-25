@@ -2433,9 +2433,9 @@ func TestScaleUpServingGroups(t *testing.T) {
 				}
 			}
 
-			recordTestRevision(t, kubeClient, ms, "new-revision")
+			recordTestRevision(t, kubeClient, ms, "newrevision")
 			// Call scaleUpServingGroups directly (not through syncModelServing)
-			err = controller.scaleUpServingGroups(context.Background(), ms, existingGroups, tt.expectedCount, "new-revision")
+			err = controller.scaleUpServingGroups(context.Background(), ms, existingGroups, tt.expectedCount, "newrevision")
 			assert.NoError(t, err)
 
 			// Verify the results
@@ -2511,7 +2511,7 @@ func TestScaleUpServingGroupsStopsWhenControllerRevisionCreationFails(t *testing
 
 	_, err = controller.revisionHistory(context.Background(), ms).desiredRevision(context.Background())
 	require.ErrorContains(t, err, "injected ControllerRevision creation failure")
-	err = controller.scaleUpServingGroups(context.Background(), ms, nil, 1, "new-revision")
+	err = controller.scaleUpServingGroups(context.Background(), ms, nil, 1, "newrevision")
 	require.ErrorContains(t, err, "ControllerRevision is missing")
 
 	// The ControllerRevision must be created before Pods or datastore state. This
@@ -2739,8 +2739,8 @@ func TestManageRoleReplicasWithPartitionProtectedServingGroupAlignsToControllerR
 	groupOrdinal := 0
 	groupName := utils.GenerateServingGroupName(msName, groupOrdinal)
 
-	oldRevision := "revision-old"
-	newRevision := "revision-new"
+	oldRevision := "revisionold"
+	newRevision := "revisionnew"
 
 	partition := intstr.FromInt32(1)
 	ms := &workloadv1alpha1.ModelServing{
@@ -3040,17 +3040,17 @@ func TestManageRoleReplicasUsesMaxSurgeDuringRoleRollingUpdate(t *testing.T) {
 	}
 	oldRoles := ms.DeepCopy().Spec.Template.Roles
 	oldRoles[0].EntryTemplate.Spec.Containers[0].Image = "old-image"
-	_, err = utils.CreateControllerRevision(context.Background(), kubeClient, ms, "old-revision", oldRoles)
+	_, err = utils.CreateControllerRevision(context.Background(), kubeClient, ms, "oldrevision", oldRoles)
 	require.NoError(t, err)
 	key := utils.GetNamespaceName(ms)
 	groupName := utils.GenerateServingGroupName(ms.Name, 0)
 	old := ms.DeepCopy()
 	old.Spec.Template.Roles[0].EntryTemplate.Spec.Containers[0].Image = "old-image"
-	_, err = utils.CreateControllerRevision(context.Background(), kubeClient, ms, "old-revision", old.Spec.Template.Roles)
+	_, err = utils.CreateControllerRevision(context.Background(), kubeClient, ms, "oldrevision", old.Spec.Template.Roles)
 	require.NoError(t, err)
-	controller.store.AddServingGroup(key, 0, "old-revision")
+	controller.store.AddServingGroup(key, 0, "oldrevision")
 	for ordinal := 0; ordinal < 2; ordinal++ {
-		controller.store.AddRole(key, groupName, "decode", utils.GenerateRoleID("decode", ordinal), "old-revision", "old-hash")
+		controller.store.AddRole(key, groupName, "decode", utils.GenerateRoleID("decode", ordinal), "oldrevision", "old-hash")
 	}
 
 	recordTestRevision(t, kubeClient, ms, utils.ModelServingRevision(ms))
@@ -3881,56 +3881,56 @@ func TestModelServingVersionControl(t *testing.T) {
 			name:            "partition=2, create new group above partition should use new revision",
 			partition:       ptr.To(intstr.FromInt32(2)),
 			initialReplicas: 2, // R-0, R-1 (both < partition=2, protected)
-			initialRevision: "revision-v1",
+			initialRevision: "revisionv1",
 			existingGroups:  []int{0, 1}, // Existing groups
 			scaleUpTo:       4,           // Create new groups R-2, R-3 (both >= partition=2, not protected)
 			expectedRecreatedRevs: map[int]string{
-				2: "revision-v2", // Should use new revision (ordinal >= partition)
-				3: "revision-v2", // Should use new revision (ordinal >= partition)
+				2: "revisionv2", // Should use new revision (ordinal >= partition)
+				3: "revisionv2", // Should use new revision (ordinal >= partition)
 			},
-			expectedCurrentRevision: "revision-v1",
-			expectedUpdateRevision:  "revision-v2",
+			expectedCurrentRevision: "revisionv1",
+			expectedUpdateRevision:  "revisionv2",
 		},
 		{
 			name:            "partition=2, recreate protected group should use historical revision",
 			partition:       ptr.To(intstr.FromInt32(2)),
 			initialReplicas: 3, // R-0, R-1, R-2 (R-0, R-1 < partition=2, R-2 >= partition=2)
-			initialRevision: "revision-v1",
+			initialRevision: "revisionv1",
 			existingGroups:  []int{0, 2}, // R-1 was deleted, needs to be recreated
 			scaleUpTo:       4,           // Recreate R-1 and create R-3
 			expectedRecreatedRevs: map[int]string{
-				1: "revision-v1", // Should use historical revision (ordinal < partition, protected)
-				3: "revision-v2", // Should use new revision (ordinal >= partition, new group)
+				1: "revisionv1", // Should use historical revision (ordinal < partition, protected)
+				3: "revisionv2", // Should use new revision (ordinal >= partition, new group)
 			},
-			expectedCurrentRevision: "revision-v1",
-			expectedUpdateRevision:  "revision-v2",
+			expectedCurrentRevision: "revisionv1",
+			expectedUpdateRevision:  "revisionv2",
 		},
 		{
 			name:            "no partition, recreated group should use new revision",
 			partition:       nil,
 			initialReplicas: 3,
-			initialRevision: "revision-v1",
+			initialRevision: "revisionv1",
 			existingGroups:  []int{0, 1}, // R-2 was deleted
 			scaleUpTo:       3,           // Recreate R-2
 			expectedRecreatedRevs: map[int]string{
-				2: "revision-v2", // Recreated group, should use new revision (no partition, no history)
+				2: "revisionv2", // Recreated group, should use new revision (no partition, no history)
 			},
-			expectedCurrentRevision: "revision-v1",
-			expectedUpdateRevision:  "revision-v2",
+			expectedCurrentRevision: "revisionv1",
+			expectedUpdateRevision:  "revisionv2",
 		},
 		{
 			name:            "partition=3, recreate multiple groups below partition",
 			partition:       ptr.To(intstr.FromInt32(3)),
 			initialReplicas: 5,
-			initialRevision: "revision-v1",
+			initialRevision: "revisionv1",
 			existingGroups:  []int{0, 3, 4}, // R-1 and R-2 were deleted
 			scaleUpTo:       5,              // Recreate R-1 and R-2
 			expectedRecreatedRevs: map[int]string{
-				1: "revision-v1", // Should use historical revision
-				2: "revision-v1", // Should use historical revision
+				1: "revisionv1", // Should use historical revision
+				2: "revisionv1", // Should use historical revision
 			},
-			expectedCurrentRevision: "revision-v1",
-			expectedUpdateRevision:  "revision-v2",
+			expectedCurrentRevision: "revisionv1",
+			expectedUpdateRevision:  "revisionv2",
 		},
 	}
 
@@ -4013,7 +4013,7 @@ func TestModelServingVersionControl(t *testing.T) {
 			assert.NoError(t, err)
 
 			// Call scaleUpServingGroups directly to test its behavior
-			newRevision := "revision-v2"
+			newRevision := "revisionv2"
 			recordTestRevision(t, kubeClient, ms, newRevision)
 			err = controller.scaleUpServingGroups(context.Background(), ms, existingGroupsList, int(tt.scaleUpTo), newRevision)
 			assert.NoError(t, err)
@@ -4037,11 +4037,11 @@ func TestModelServingVersionControl(t *testing.T) {
 			updatedMS, err := kthenaClient.WorkloadV1alpha1().ModelServings("default").Get(context.Background(), msName, metav1.GetOptions{})
 			assert.NoError(t, err)
 			if tt.expectedCurrentRevision != "" {
-				assert.Equal(t, tt.expectedCurrentRevision, updatedMS.Status.CurrentRevision,
+				assert.Equal(t, utils.StatusRevisionName(updatedMS.Name, tt.expectedCurrentRevision), updatedMS.Status.CurrentRevision,
 					"CurrentRevision should match expected")
 			}
 			if tt.expectedUpdateRevision != "" {
-				assert.Equal(t, tt.expectedUpdateRevision, updatedMS.Status.UpdateRevision,
+				assert.Equal(t, utils.StatusRevisionName(updatedMS.Name, tt.expectedUpdateRevision), updatedMS.Status.UpdateRevision,
 					"UpdateRevision should match expected")
 			}
 		})
@@ -4072,7 +4072,7 @@ func TestScaleUpServingGroups_TemplateRecovery(t *testing.T) {
 			ordinal:                1,
 			hasControllerRevision:  true,
 			expectedTemplateSource: "ControllerRevision",
-			currentRevision:        "revision-v1",
+			currentRevision:        "revisionv1",
 			initialTemplateRoles: []workloadv1alpha1.Role{
 				{
 					Name:     "prefill",
@@ -4102,7 +4102,7 @@ func TestScaleUpServingGroups_TemplateRecovery(t *testing.T) {
 			ordinal:                1,
 			hasControllerRevision:  false,
 			expectedTemplateSource: "ms.Spec.Template.Roles",
-			currentRevision:        "revision-v1",
+			currentRevision:        "revisionv1",
 			initialTemplateRoles: []workloadv1alpha1.Role{
 				{
 					Name:     "prefill",
@@ -4190,7 +4190,7 @@ func TestScaleUpServingGroups_TemplateRecovery(t *testing.T) {
 				}
 			}
 
-			newRevision := "revision-v2"
+			newRevision := "revisionv2"
 			err = controller.scaleUpServingGroups(ctx, ms, existingGroups, int(tt.partition), newRevision)
 			if tt.wantError {
 				assert.ErrorContains(t, err, "ControllerRevision is missing")
@@ -4377,7 +4377,7 @@ func TestUpdateModelServingStatusCountsAllServingGroups(t *testing.T) {
 				Name: "decode", Replicas: ptr.To[int32](1),
 			}}},
 		},
-		Status: workloadv1alpha1.ModelServingStatus{CurrentRevision: "old-revision"},
+		Status: workloadv1alpha1.ModelServingStatus{CurrentRevision: "oldrevision"},
 	}
 	_, err = kthenaClient.WorkloadV1alpha1().ModelServings(ms.Namespace).Create(context.Background(), ms, metav1.CreateOptions{})
 	require.NoError(t, err)
@@ -4385,19 +4385,19 @@ func TestUpdateModelServingStatusCountsAllServingGroups(t *testing.T) {
 
 	key := utils.GetNamespaceName(ms)
 	for ordinal := 0; ordinal < 3; ordinal++ {
-		controller.store.AddServingGroup(key, ordinal, "new-revision")
+		controller.store.AddServingGroup(key, ordinal, "newrevision")
 		require.NoError(t, controller.store.UpdateServingGroupStatus(key, utils.GenerateServingGroupName(ms.Name, ordinal), datastore.ServingGroupRunning))
 	}
 
-	require.NoError(t, controller.UpdateModelServingStatus(ms, "new-revision"))
+	require.NoError(t, controller.UpdateModelServingStatus(ms, "newrevision"))
 	updated, err := kthenaClient.WorkloadV1alpha1().ModelServings(ms.Namespace).Get(context.Background(), ms.Name, metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, int32(3), updated.Status.Replicas)
 	assert.Equal(t, int32(3), updated.Status.AvailableReplicas)
 	assert.Equal(t, int32(3), updated.Status.UpdatedReplicas)
 	assert.Zero(t, updated.Status.CurrentReplicas)
-	assert.Equal(t, "old-revision", updated.Status.CurrentRevision, "temporary capacity must drain before the baseline advances")
-	assert.Equal(t, "new-revision", updated.Status.UpdateRevision)
+	assert.Equal(t, utils.StatusRevisionName(updated.Name, "oldrevision"), updated.Status.CurrentRevision, "temporary capacity must drain before the baseline advances")
+	assert.Equal(t, utils.StatusRevisionName(updated.Name, "newrevision"), updated.Status.UpdateRevision)
 	require.NotEmpty(t, updated.Status.Conditions)
 	assert.Equal(t, string(workloadv1alpha1.ModelServingProgressing), updated.Status.Conditions[len(updated.Status.Conditions)-1].Type)
 }
@@ -4489,63 +4489,63 @@ func TestUpdateModelServingStatusRevisionFields(t *testing.T) {
 		{
 			name: "no existing CurrentRevision, compute from groups",
 			existingGroups: map[int]string{
-				0: "revision-v1",
-				1: "revision-v1",
-				2: "revision-v1",
+				0: "revisionv1",
+				1: "revisionv1",
+				2: "revisionv1",
 			},
 			statusCurrentRevision:   "",
-			newRevision:             "revision-v2",
-			expectedCurrentRevision: "revision-v1", // Most common non-updated revision
-			expectedUpdateRevision:  "revision-v2",
+			newRevision:             "revisionv2",
+			expectedCurrentRevision: "revisionv1", // Most common non-updated revision
+			expectedUpdateRevision:  "revisionv2",
 			description:             "When Status.CurrentRevision is empty, should compute from current groups",
 		},
 		{
 			name: "existing CurrentRevision is valid, should keep it",
 			existingGroups: map[int]string{
-				0: "revision-v1",
-				1: "revision-v1",
-				2: "revision-v2", // Updated
+				0: "revisionv1",
+				1: "revisionv1",
+				2: "revisionv2", // Updated
 			},
-			statusCurrentRevision:   "revision-v1",
-			newRevision:             "revision-v2",
-			expectedCurrentRevision: "revision-v1", // Should keep existing CurrentRevision
-			expectedUpdateRevision:  "revision-v2",
+			statusCurrentRevision:   "revisionv1",
+			newRevision:             "revisionv2",
+			expectedCurrentRevision: "revisionv1", // Should keep existing CurrentRevision
+			expectedUpdateRevision:  "revisionv2",
 			description:             "When Status.CurrentRevision exists and is still valid, should keep it",
 		},
 		{
 			name: "all groups updated, CurrentRevision should equal UpdateRevision",
 			existingGroups: map[int]string{
-				0: "revision-v2", // All updated
-				1: "revision-v2",
-				2: "revision-v2",
+				0: "revisionv2", // All updated
+				1: "revisionv2",
+				2: "revisionv2",
 			},
-			statusCurrentRevision:   "revision-v1", // Completed baseline no longer used by a live group.
-			newRevision:             "revision-v2",
-			expectedCurrentRevision: "revision-v2", // Should equal UpdateRevision when all updated
-			expectedUpdateRevision:  "revision-v2",
+			statusCurrentRevision:   "revisionv1", // Completed baseline no longer used by a live group.
+			newRevision:             "revisionv2",
+			expectedCurrentRevision: "revisionv2", // Should equal UpdateRevision when all updated
+			expectedUpdateRevision:  "revisionv2",
 			description:             "Complete Ready target capacity advances the prior completed baseline",
 		},
 		{
 			name: "multiple old revisions, should use most common",
 			existingGroups: map[int]string{
-				0: "revision-v1",
-				1: "revision-v1",
-				2: "revision-v0", // Less common
-				3: "revision-v2", // Updated
+				0: "revisionv1",
+				1: "revisionv1",
+				2: "revisionv0", // Less common
+				3: "revisionv2", // Updated
 			},
 			statusCurrentRevision:   "",
-			newRevision:             "revision-v2",
-			expectedCurrentRevision: "revision-v1", // Most common (2 groups)
-			expectedUpdateRevision:  "revision-v2",
+			newRevision:             "revisionv2",
+			expectedCurrentRevision: "revisionv1", // Most common (2 groups)
+			expectedUpdateRevision:  "revisionv2",
 			description:             "When multiple old revisions exist, should use the most common one",
 		},
 		{
 			name:                    "no groups exist",
 			existingGroups:          map[int]string{},
 			statusCurrentRevision:   "",
-			newRevision:             "revision-v1",
-			expectedCurrentRevision: "revision-v1", // Should equal UpdateRevision
-			expectedUpdateRevision:  "revision-v1",
+			newRevision:             "revisionv1",
+			expectedCurrentRevision: "revisionv1", // Should equal UpdateRevision
+			expectedUpdateRevision:  "revisionv1",
 			description:             "When no groups exist, CurrentRevision should equal UpdateRevision",
 		},
 	}
@@ -4623,9 +4623,9 @@ func TestUpdateModelServingStatusRevisionFields(t *testing.T) {
 			updatedMS, err := kthenaClient.WorkloadV1alpha1().ModelServings("default").Get(context.Background(), msName, metav1.GetOptions{})
 			assert.NoError(t, err)
 
-			assert.Equal(t, tt.expectedCurrentRevision, updatedMS.Status.CurrentRevision,
+			assert.Equal(t, utils.StatusRevisionName(updatedMS.Name, tt.expectedCurrentRevision), updatedMS.Status.CurrentRevision,
 				"CurrentRevision: %s", tt.description)
-			assert.Equal(t, tt.expectedUpdateRevision, updatedMS.Status.UpdateRevision,
+			assert.Equal(t, utils.StatusRevisionName(updatedMS.Name, tt.expectedUpdateRevision), updatedMS.Status.UpdateRevision,
 				"UpdateRevision: %s", tt.description)
 		})
 	}
@@ -7961,7 +7961,7 @@ func TestHandleReadyPodEnqueuesIntermediateCoordinatedRole(t *testing.T) {
 			store := datastore.New()
 			nsn := utils.GetNamespaceName(ms)
 			store.AddServingGroupAndRole(nsn, groupName, "target-revision", targetHash, roleName, roleID)
-			store.AddServingGroupAndRole(nsn, groupName, "old-revision", "old-hash", "b", "b-0")
+			store.AddServingGroupAndRole(nsn, groupName, "oldrevision", "old-hash", "b", "b-0")
 
 			queue := workqueue.NewRateLimitingQueue(workqueue.DefaultControllerRateLimiter()) //nolint:staticcheck
 			defer queue.ShutDown()
@@ -8396,28 +8396,28 @@ func TestServingGroupMaxSurgeRestoresOrdinals(t *testing.T) {
 	}
 	oldRoles := ms.DeepCopy().Spec.Template.Roles
 	oldRoles[0].EntryTemplate.Spec.Containers[0].Image = "old-image"
-	_, err = utils.CreateControllerRevision(context.Background(), controller.kubeClientSet, ms, "old-revision", oldRoles)
+	_, err = utils.CreateControllerRevision(context.Background(), controller.kubeClientSet, ms, "oldrevision", oldRoles)
 	require.NoError(t, err)
-	recordTestRevision(t, controller.kubeClientSet, ms, "new-revision")
+	recordTestRevision(t, controller.kubeClientSet, ms, "newrevision")
 	key := utils.GetNamespaceName(ms)
 	for ordinal := 0; ordinal < 2; ordinal++ {
-		controller.store.AddServingGroup(key, ordinal, "old-revision")
+		controller.store.AddServingGroup(key, ordinal, "oldrevision")
 		require.NoError(t, controller.store.UpdateServingGroupStatus(key, utils.GenerateServingGroupName(ms.Name, ordinal), datastore.ServingGroupRunning))
 	}
 
 	groups, err := controller.store.GetServingGroupByModelServing(key)
 	require.NoError(t, err)
-	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "new-revision", &roleRolloutPolicy{}))
+	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "newrevision", &roleRolloutPolicy{}))
 	require.Len(t, groups, 2, "rolling update waits for replica sync to create surge capacity")
 
-	require.NoError(t, controller.syncServingGroupReplicas(context.Background(), ms, "new-revision"))
+	require.NoError(t, controller.syncServingGroupReplicas(context.Background(), ms, "newrevision"))
 
 	groups, err = controller.store.GetServingGroupByModelServing(key)
 	require.NoError(t, err)
 	require.Len(t, groups, 3)
 	surgeName := utils.GenerateServingGroupName(ms.Name, 2)
 	assert.Equal(t, surgeName, groups[2].Name)
-	assert.Equal(t, "new-revision", groups[2].Revision)
+	assert.Equal(t, "newrevision", groups[2].Revision)
 	// The surge group is created beyond the desired range and carries the marker.
 	pods, err := controller.kubeClientSet.CoreV1().Pods(ms.Namespace).List(context.Background(), metav1.ListOptions{})
 	require.NoError(t, err)
@@ -8427,13 +8427,13 @@ func TestServingGroupMaxSurgeRestoresOrdinals(t *testing.T) {
 
 	// An unready surge consumes its slot but cannot authorize deletion when
 	// maxUnavailable is zero.
-	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "new-revision", &roleRolloutPolicy{}))
+	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "newrevision", &roleRolloutPolicy{}))
 	for ordinal := 0; ordinal < 2; ordinal++ {
 		assert.Equal(t, datastore.ServingGroupRunning, controller.store.GetServingGroupStatus(key, utils.GenerateServingGroupName(ms.Name, ordinal)))
 	}
 
 	require.NoError(t, controller.store.UpdateServingGroupStatus(key, surgeName, datastore.ServingGroupRunning))
-	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "new-revision", &roleRolloutPolicy{}))
+	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "newrevision", &roleRolloutPolicy{}))
 
 	// The highest outdated group is replaced first while the temporary capacity
 	// remains available.
@@ -8441,31 +8441,31 @@ func TestServingGroupMaxSurgeRestoresOrdinals(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, groups, 2)
 	assert.Equal(t, surgeName, groups[1].Name)
-	require.NoError(t, controller.syncServingGroupReplicas(context.Background(), ms, "new-revision"))
+	require.NoError(t, controller.syncServingGroupReplicas(context.Background(), ms, "newrevision"))
 	require.NoError(t, controller.store.UpdateServingGroupStatus(key, utils.GenerateServingGroupName(ms.Name, 1), datastore.ServingGroupRunning))
 
-	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "new-revision", &roleRolloutPolicy{}))
+	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "newrevision", &roleRolloutPolicy{}))
 
 	// Once all remaining groups use the new revision, the surge group stays in
 	// the expected count, so replica synchronization recreates ordinal 0.
-	require.NoError(t, controller.syncServingGroupReplicas(context.Background(), ms, "new-revision"))
+	require.NoError(t, controller.syncServingGroupReplicas(context.Background(), ms, "newrevision"))
 	groups, err = controller.store.GetServingGroupByModelServing(key)
 	require.NoError(t, err)
 	require.Len(t, groups, 3)
 	restoredName := utils.GenerateServingGroupName(ms.Name, 0)
 	assert.Equal(t, restoredName, groups[0].Name)
-	assert.Equal(t, "new-revision", groups[0].Revision)
+	assert.Equal(t, "newrevision", groups[0].Revision)
 	restored, err := controller.kubeClientSet.CoreV1().Pods(ms.Namespace).Get(context.Background(), utils.GeneratePodName(restoredName, "decode-0", 0), metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.NotContains(t, restored.Annotations, surgeAnnotation)
 
 	// With maxUnavailable zero the Ready surge group stays until ordinal 0 is Ready.
-	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "new-revision", &roleRolloutPolicy{}))
+	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "newrevision", &roleRolloutPolicy{}))
 	assert.Equal(t, datastore.ServingGroupRunning, controller.store.GetServingGroupStatus(key, surgeName))
 
 	// Then the rolling update retires the surge group and ordinals 0 and 1 remain.
 	require.NoError(t, controller.store.UpdateServingGroupStatus(key, restoredName, datastore.ServingGroupRunning))
-	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "new-revision", &roleRolloutPolicy{}))
+	require.NoError(t, controller.manageRollingUpdateWithPolicy(context.Background(), ms, "newrevision", &roleRolloutPolicy{}))
 	assert.Equal(t, datastore.ServingGroupDeleting, controller.store.GetServingGroupStatus(key, surgeName))
 	for ordinal := 0; ordinal < 2; ordinal++ {
 		assert.Equal(t, datastore.ServingGroupRunning, controller.store.GetServingGroupStatus(key, utils.GenerateServingGroupName(ms.Name, ordinal)))
@@ -8858,15 +8858,15 @@ func TestHistoricalServingGroupReadinessUsesCurrentReplicaControlsForEquivalentT
 			current := old.DeepCopy()
 			current.Spec.Template.Roles[0].Replicas = ptr.To[int32](2)
 			current.Spec.RolloutStrategy.RollingUpdateConfiguration = &workloadv1alpha1.RollingUpdateConfiguration{Partition: ptr.To(intstr.FromInt32(1))}
-			_, err := utils.CreateControllerRevision(context.Background(), controller.kubeClientSet, old, "old-revision", old.Spec.Template.Roles)
+			_, err := utils.CreateControllerRevision(context.Background(), controller.kubeClientSet, old, "oldrevision", old.Spec.Template.Roles)
 			require.NoError(t, err)
 			groupName := utils.GenerateServingGroupName(current.Name, ordinal)
-			seedAppliedRole(t, controller, old, old.Spec.Template.Roles[0], ordinal, 0, "old-revision", -1)
+			seedAppliedRole(t, controller, old, old.Spec.Template.Roles[0], ordinal, 0, "oldrevision", -1)
 			require.NoError(t, controller.store.UpdateRoleStatus(utils.GetNamespaceName(current), groupName, "decode", "decode-0", datastore.RoleRunning))
 			ready, err := controller.checkServingGroupReady(current, groupName)
 			require.NoError(t, err)
 			require.False(t, ready, "one historical instance cannot satisfy the current requested count of two")
-			seedAppliedRole(t, controller, old, old.Spec.Template.Roles[0], ordinal, 1, "old-revision", -1)
+			seedAppliedRole(t, controller, old, old.Spec.Template.Roles[0], ordinal, 1, "oldrevision", -1)
 			require.NoError(t, controller.store.UpdateRoleStatus(utils.GetNamespaceName(current), groupName, "decode", "decode-1", datastore.RoleRunning))
 			ready, err = controller.checkServingGroupReady(current, groupName)
 			require.NoError(t, err)
@@ -8879,8 +8879,8 @@ func TestDeleteOutdatedRolesForRoleRollingUpdateWithMaxUnavailable(t *testing.T)
 	ns := "default"
 	msName := "test-ms"
 	groupName := "test-ms-0"
-	oldRevision := "old-revision"
-	newRevision := "new-revision"
+	oldRevision := "oldrevision"
+	newRevision := "newrevision"
 	outdatedHash := "outdated-hash"
 
 	tests := []struct {
@@ -8982,7 +8982,7 @@ func TestRolesToDeleteForRoleRollingUpdate(t *testing.T) {
 	ns := "default"
 	msName := "test-ms"
 	groupName := "test-ms-0"
-	oldRevision := "old-revision"
+	oldRevision := "oldrevision"
 
 	newRole := func(name, image string, replicas int32, maxUnavailable *intstr.IntOrString) workloadv1alpha1.Role {
 		return workloadv1alpha1.Role{
@@ -9002,7 +9002,7 @@ func TestRolesToDeleteForRoleRollingUpdate(t *testing.T) {
 		revision := oldRevision
 		for _, desired := range ms.Spec.Template.Roles {
 			if desired.Name == roleName && roleTemplateHash == utils.CalRoleTemplateHash(desired) {
-				revision = "current-revision"
+				revision = "currentrevision"
 			}
 		}
 		store.AddRole(utils.GetNamespaceName(ms), groupName, roleName, roleID, revision, roleTemplateHash)
@@ -9253,7 +9253,7 @@ func TestRolesToDeleteForRoleRollingUpdate(t *testing.T) {
 				_, err := utils.CreateControllerRevision(context.Background(), kubeClient, ms, oldRevision, historical)
 				require.NoError(t, err)
 			}
-			recordTestRevision(t, kubeClient, ms, "current-revision")
+			recordTestRevision(t, kubeClient, ms, "currentrevision")
 			controller := &ModelServingController{store: store, kubeClientSet: kubeClient}
 			ctx := controller.withRevisionHistory(context.Background(), ms)
 			rolesToDelete, hasOutdatedRoles, err := controller.rolesToDeleteForRoleRollingUpdateInRound(ctx, ms, datastore.ServingGroup{Name: groupName, Revision: oldRevision, Status: datastore.ServingGroupRunning}, nil)
@@ -9278,7 +9278,7 @@ func TestRolesToDeleteForRoleRollingUpdate_LegacyRoleTemplateHashFromControllerR
 	ns := "default"
 	msName := "test-ms"
 	groupName := "test-ms-0"
-	oldRevision := "old-revision"
+	oldRevision := "oldrevision"
 	roleName := "prefill"
 	oldRole := workloadv1alpha1.Role{
 		Name:     roleName,
@@ -9360,14 +9360,14 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 		t.Helper()
 		store := datastore.New()
 		nsn := utils.GetNamespaceName(ms)
-		store.AddServingGroup(nsn, 0, "old-revision")
+		store.AddServingGroup(nsn, 0, "oldrevision")
 		for _, role := range ms.Spec.Template.Roles {
 			targetHash, err := utils.RoleRevisionHash(ms, role.Name)
 			require.NoError(t, err)
 			ready := readyByRole[role.Name]
 			for ordinal := 0; ordinal < 10; ordinal++ {
 				roleID := fmt.Sprintf("%s-%d", role.Name, ordinal)
-				hash, revision := oldHash, "old-revision"
+				hash, revision := oldHash, "oldrevision"
 				if ordinal >= 10-ready {
 					hash, revision = targetHash, "target-revision"
 				}
@@ -9386,7 +9386,7 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 		decision, err := calculateRoleRolloutLimits(states, ms.Spec.RolloutStrategy.RoleCoordination)
 		require.NoError(t, err)
 		controller := &ModelServingController{store: store, kubeClientSet: kubefake.NewSimpleClientset()}
-		recordDifferentRevision(t, controller, ms, "old-revision")
+		recordDifferentRevision(t, controller, ms, "oldrevision")
 		recordTestRevision(t, controller.kubeClientSet, ms, "target-revision")
 		return controller, &decision
 	}
@@ -9395,7 +9395,7 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 		ms := newModelServing()
 		controller, plan := setup(t, ms, nil)
 		selected, hasOutdated, err := controller.rolesToDeleteForRoleRollingUpdate(ms, datastore.ServingGroup{
-			Name: groupName, Revision: "old-revision", Status: datastore.ServingGroupRunning,
+			Name: groupName, Revision: "oldrevision", Status: datastore.ServingGroupRunning,
 		}, plan)
 		require.NoError(t, err)
 		assert.True(t, hasOutdated)
@@ -9406,7 +9406,7 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 		ms := newModelServing()
 		controller, plan := setup(t, ms, map[string]int{"b": 2, "c": 2})
 		selected, hasOutdated, err := controller.rolesToDeleteForRoleRollingUpdate(ms, datastore.ServingGroup{
-			Name: groupName, Revision: "old-revision", Status: datastore.ServingGroupRunning,
+			Name: groupName, Revision: "oldrevision", Status: datastore.ServingGroupRunning,
 		}, plan)
 		require.NoError(t, err)
 		assert.True(t, hasOutdated)
@@ -9417,7 +9417,7 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 		ms := newModelServing()
 		controller, plan := setup(t, ms, map[string]int{"a": 8, "b": 9, "c": 9})
 		selected, hasOutdated, err := controller.rolesToDeleteForRoleRollingUpdate(ms, datastore.ServingGroup{
-			Name: groupName, Revision: "old-revision", Status: datastore.ServingGroupRunning,
+			Name: groupName, Revision: "oldrevision", Status: datastore.ServingGroupRunning,
 		}, plan)
 		require.NoError(t, err)
 		assert.True(t, hasOutdated)
@@ -9428,7 +9428,7 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 		ms := newModelServing()
 		controller, plan := setup(t, ms, map[string]int{"a": 10, "b": 9, "c": 9})
 		selected, hasOutdated, err := controller.rolesToDeleteForRoleRollingUpdate(ms, datastore.ServingGroup{
-			Name: groupName, Revision: "old-revision", Status: datastore.ServingGroupRunning,
+			Name: groupName, Revision: "oldrevision", Status: datastore.ServingGroupRunning,
 		}, plan)
 		require.NoError(t, err)
 		assert.True(t, hasOutdated)
@@ -9444,7 +9444,7 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 		}
 		controller, plan := setup(t, ms, nil)
 		selected, hasOutdated, err := controller.rolesToDeleteForRoleRollingUpdate(ms, datastore.ServingGroup{
-			Name: groupName, Revision: "old-revision", Status: datastore.ServingGroupRunning,
+			Name: groupName, Revision: "oldrevision", Status: datastore.ServingGroupRunning,
 		}, plan)
 		require.NoError(t, err)
 		assert.True(t, hasOutdated)
@@ -9455,8 +9455,8 @@ func TestRolesToDeleteForRoleRollingUpdate_CoordinatedDependencyStartup(t *testi
 func TestFindOutdatedRolesInServingGroups(t *testing.T) {
 	ns := "default"
 	msName := "test-ms"
-	newRevision := "new-revision-hash"
-	oldRevision := "old-revision-hash"
+	newRevision := "newrevision-hash"
+	oldRevision := "oldrevision-hash"
 
 	tests := []struct {
 		description              string
@@ -9909,7 +9909,7 @@ func TestFindOutdatedRolesInServingGroups_LegacyMissingRoleTemplateHash(t *testi
 func TestResolveRoleTemplateHashForComparison_FromControllerRevision(t *testing.T) {
 	ns := "default"
 	msName := "test-ms"
-	oldRevision := "old-revision"
+	oldRevision := "oldrevision"
 	roleName := "prefill"
 
 	oldRole := workloadv1alpha1.Role{
@@ -9953,7 +9953,7 @@ func TestResolveRoleTemplateHashForComparison_FromControllerRevision(t *testing.
 func TestResolveRoleTemplateHash_UsesPodRevisionControllerRevision(t *testing.T) {
 	ns := "default"
 	msName := "test-ms"
-	revision := "old-revision"
+	revision := "oldrevision"
 	roleName := "prefill"
 
 	oldRole := workloadv1alpha1.Role{
@@ -10067,7 +10067,7 @@ func TestStatusGCPreservesUnchangedRoleHistory(t *testing.T) {
 			require.NoError(t, c.UpdateModelServingStatus(current, target))
 			actual, err := client.WorkloadV1alpha1().ModelServings(current.Namespace).Get(ctx, current.Name, metav1.GetOptions{})
 			require.NoError(t, err)
-			require.Equal(t, target, actual.Status.CurrentRevision)
+			require.Equal(t, utils.StatusRevisionName(actual.Name, target), actual.Status.CurrentRevision)
 			require.Equal(t, int32(2), actual.Status.AvailableReplicas)
 			historical, err := c.modelServingForRevision(ctx, current, oldRevision)
 			require.NoError(t, err, "unchanged decode must remain resolvable after status-driven GC")

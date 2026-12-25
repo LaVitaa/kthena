@@ -248,8 +248,8 @@ func (c *ModelServingController) workloadForPodGroup(ctx context.Context, ms *wo
 				c.revisionHistory(ctx, ms).recordComparisonError(group.Name+"/"+desired.Name+" PodGroup", err)
 				return nil, err
 			}
-			if partition > 0 && ms.Status.CurrentRevision != "" {
-				protected, _, _, err := c.appliedRoleTemplate(ctx, ms, group.Name, desired.Name, datastore.Role{Revision: ms.Status.CurrentRevision})
+			if partition > 0 && utils.ParseStatusRevision(ms.Status.CurrentRevision) != "" {
+				protected, _, _, err := c.appliedRoleTemplate(ctx, ms, group.Name, desired.Name, datastore.Role{Revision: utils.ParseStatusRevision(ms.Status.CurrentRevision)})
 				if err != nil {
 					return nil, err
 				}

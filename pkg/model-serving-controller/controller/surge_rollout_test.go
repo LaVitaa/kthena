@@ -599,7 +599,7 @@ func TestStatusWaitsForSurgeRetirement(t *testing.T) {
 			require.NoError(t, c.UpdateModelServingStatus(ms, revision))
 			current, err := c.modelServingClient.WorkloadV1alpha1().ModelServings(ms.Namespace).Get(context.Background(), ms.Name, metav1.GetOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, "old", current.Status.CurrentRevision)
+			assert.Equal(t, utils.StatusRevisionName(current.Name, "old"), current.Status.CurrentRevision)
 			assert.True(t, meta.IsStatusConditionTrue(current.Status.Conditions, string(workloadv1alpha1.ModelServingUpdateInProgress)))
 		})
 	}

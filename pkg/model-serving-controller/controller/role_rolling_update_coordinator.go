@@ -793,7 +793,7 @@ func (c *ModelServingController) resolveRoleRolloutPolicy(
 		if servingGroup.Status == datastore.ServingGroupDeleting || servingGroup.Revision == "" {
 			continue
 		}
-		if ms.Status.CurrentRevision == newRevision && c.compareServingGroupTemplate(ctx, ms, servingGroup, newRevision) == templateEquivalent {
+		if utils.ParseStatusRevision(ms.Status.CurrentRevision) == newRevision && c.compareServingGroupTemplate(ctx, ms, servingGroup, newRevision) == templateEquivalent {
 			continue
 		}
 		_, servingGroupOrdinal := utils.GetParentNameAndOrdinal(servingGroup.Name)
@@ -804,8 +804,8 @@ func (c *ModelServingController) resolveRoleRolloutPolicy(
 		// updates. The completed ModelServing revision is the baseline for a
 		// subsequent rollout, not a stale group-level label.
 		baselineRevision := servingGroup.Revision
-		if ms.Status.CurrentRevision != "" && ms.Status.CurrentRevision != newRevision {
-			baselineRevision = ms.Status.CurrentRevision
+		if utils.ParseStatusRevision(ms.Status.CurrentRevision) != "" && utils.ParseStatusRevision(ms.Status.CurrentRevision) != newRevision {
+			baselineRevision = utils.ParseStatusRevision(ms.Status.CurrentRevision)
 		}
 		oldRoleByName, cached := oldRolesByRevision[baselineRevision]
 		if !cached {

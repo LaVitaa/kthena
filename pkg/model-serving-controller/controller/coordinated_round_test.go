@@ -82,8 +82,8 @@ func TestProtectedRoleHistorySurvivesReplacementGap(t *testing.T) {
 			if scenario.complete {
 				wantRevision = target
 			}
-			require.Equal(t, wantRevision, observed.Status.CurrentRevision)
-			require.Equal(t, target, observed.Status.UpdateRevision)
+			require.Equal(t, utils.StatusRevisionName(observed.Name, wantRevision), observed.Status.CurrentRevision)
+			require.Equal(t, utils.StatusRevisionName(observed.Name, target), observed.Status.UpdateRevision)
 			require.NoError(t, c.modelServingsInformer.GetIndexer().Update(observed))
 			instances, err := c.store.GetRoleList(key, group, role.Name)
 			require.NoError(t, err)

@@ -147,7 +147,7 @@ func TestModelServingRollingUpdateMaxSurge(t *testing.T) {
 
 	initial, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initial.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initial.Status.CurrentRevision)
 	require.NotEmpty(t, initialRevision)
 
 	selector := modelServingLabelSelector(modelServing.Name)
@@ -236,7 +236,7 @@ func TestModelServingRollingUpdateMaxSurge(t *testing.T) {
 	assert.Equal(t, replicas, finalMS.Status.Replicas)
 	assert.Equal(t, replicas, finalMS.Status.AvailableReplicas)
 	assert.Equal(t, replicas, finalMS.Status.UpdatedReplicas)
-	assert.Equal(t, finalMS.Status.UpdateRevision, finalMS.Status.CurrentRevision)
+	assert.Equal(t, controllerutils.ParseStatusRevision(finalMS.Status.UpdateRevision), controllerutils.ParseStatusRevision(finalMS.Status.CurrentRevision))
 	waitForRolloutOrdinalsContracted(t, ctx, kubeClient, modelServing.Name, workload.GroupNameLabelKey, modelServing.Name, replicas)
 }
 
@@ -297,7 +297,7 @@ func TestModelServingRollingUpdateMaxSurgeWithPartition(t *testing.T) {
 
 	initial, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initial.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initial.Status.CurrentRevision)
 	require.NotEmpty(t, initialRevision)
 
 	selector := modelServingLabelSelector(modelServing.Name)
@@ -382,7 +382,7 @@ func TestModelServingRollingUpdateMaxSurgeWithPartition(t *testing.T) {
 	var finalMS *workload.ModelServing
 	require.Eventually(t, func() bool {
 		ms, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
-		if err != nil || ms.Status.UpdateRevision == "" || ms.Status.UpdateRevision == initialRevision {
+		if err != nil || controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == "" || controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == initialRevision {
 			return false
 		}
 		if ms.Status.Replicas != replicas ||
@@ -401,7 +401,7 @@ func TestModelServingRollingUpdateMaxSurgeWithPartition(t *testing.T) {
 			t.Logf("Running serving group count: %d (expecting %d)", len(ordinalStates), replicas)
 			return false
 		}
-		protectedCorrect, updatedCorrect := calculateGroupPartitionState(t, ordinalStates, partition, replicas, initialRevision, ms.Status.UpdateRevision)
+		protectedCorrect, updatedCorrect := calculateGroupPartitionState(t, ordinalStates, partition, replicas, initialRevision, controllerutils.ParseStatusRevision(ms.Status.UpdateRevision))
 		if protectedCorrect != int(partition) || updatedCorrect != int(replicas-partition) {
 			t.Logf("Protected: %d/%d, Updated: %d/%d, states: %v", protectedCorrect, partition, updatedCorrect, replicas-partition, ordinalStates)
 			return false
@@ -410,7 +410,7 @@ func TestModelServingRollingUpdateMaxSurgeWithPartition(t *testing.T) {
 		return true
 	}, 3*time.Minute, 2*time.Second, "maxSurge rollout with partition did not converge")
 
-	assert.Equal(t, initialRevision, finalMS.Status.CurrentRevision)
+	assert.Equal(t, initialRevision, controllerutils.ParseStatusRevision(finalMS.Status.CurrentRevision))
 	assert.Equal(t, partition, finalMS.Status.CurrentReplicas)
 	for name, uid := range protectedUIDs {
 		pod, err := kubeClient.CoreV1().Pods(testNamespace).Get(ctx, name, metav1.GetOptions{})
@@ -538,8 +538,8 @@ func TestModelServingPartitionBoundaryProtection(t *testing.T) {
 
 	initialMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initialMS.Status.CurrentRevision
-	t.Logf("Initial CurrentRevision: %s", initialMS.Status.CurrentRevision)
+	initialRevision := controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision)
+	t.Logf("Initial CurrentRevision: %s", controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision))
 	require.NotEmpty(t, initialRevision, "Initial CurrentRevision should be set")
 
 	updatedMS := initialMS.DeepCopy()
@@ -570,7 +570,7 @@ func TestModelServingPartitionDeletedGroupHistoricalRevision(t *testing.T) {
 
 	initialMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initialMS.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision)
 	t.Logf("Initial CurrentRevision: %s", initialRevision)
 	require.NotEmpty(t, initialRevision, "Initial CurrentRevision should be set")
 
@@ -625,8 +625,8 @@ func TestModelServingPartitionDeletedGroupHistoricalRevision(t *testing.T) {
 	protectedCorrect, updatedCorrect := calculateGroupPartitionState(t, ordinalStates, partition, replicas, initialRevision, updateRevision)
 	assert.Equal(t, int(partition), protectedCorrect)
 	assert.Equal(t, int(replicas-partition), updatedCorrect)
-	assert.Equal(t, initialRevision, finalMS.Status.CurrentRevision)
-	assert.Equal(t, updateRevision, finalMS.Status.UpdateRevision)
+	assert.Equal(t, initialRevision, controllerutils.ParseStatusRevision(finalMS.Status.CurrentRevision))
+	assert.Equal(t, updateRevision, controllerutils.ParseStatusRevision(finalMS.Status.UpdateRevision))
 }
 
 // assigns the updated revision to newly created ServingGroups and leaves protected groups untouched.
@@ -646,7 +646,7 @@ func TestModelServingPartitionScaleUp(t *testing.T) {
 	// Get initial state and trigger a rolling update to establish the partition
 	initialMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initialMS.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision)
 	t.Logf("Initial CurrentRevision: %s", initialRevision)
 	require.NotEmpty(t, initialRevision, "Initial CurrentRevision should be set")
 
@@ -700,8 +700,8 @@ func TestModelServingPartitionScaleUp(t *testing.T) {
 	finalMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, scaledReplicas, *finalMS.Spec.Replicas)
-	assert.Equal(t, initialRevision, finalMS.Status.CurrentRevision)
-	assert.Equal(t, updateRevision, finalMS.Status.UpdateRevision)
+	assert.Equal(t, initialRevision, controllerutils.ParseStatusRevision(finalMS.Status.CurrentRevision))
+	assert.Equal(t, updateRevision, controllerutils.ParseStatusRevision(finalMS.Status.UpdateRevision))
 
 	// Verify protected UIDs didn't change
 	finalOrdinalStates, err := collectRunningServingGroupStates(ctx, kubeClient, modelServing.Name)
@@ -734,7 +734,7 @@ func TestModelServingPartitionScaleDown(t *testing.T) {
 	// Get initial state and trigger a rolling update to establish the partition
 	initialMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initialMS.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision)
 	t.Logf("Initial CurrentRevision: %s", initialRevision)
 	require.NotEmpty(t, initialRevision, "Initial CurrentRevision should be set")
 
@@ -789,7 +789,7 @@ func TestModelServingRollingUpdate(t *testing.T) {
 
 	initialMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initialMS.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision)
 	t.Logf("Initial CurrentRevision: %s", initialRevision)
 
 	labelSelector := modelServingLabelSelector(modelServing.Name)
@@ -806,7 +806,7 @@ func TestModelServingRollingUpdate(t *testing.T) {
 	verifyAllPodsHaveImage(t, ctx, kubeClient, labelSelector, nginxAlpineImage, "after update")
 
 	finalMS := waitForRollingUpdateConverged(t, ctx, kthenaClient, kubeClient, modelServing.Name, replicas, initialRevision, nginxAlpineImage)
-	t.Logf("Rolling update completed - CurrentRevision: %s", finalMS.Status.CurrentRevision)
+	t.Logf("Rolling update completed - CurrentRevision: %s", controllerutils.ParseStatusRevision(finalMS.Status.CurrentRevision))
 }
 
 func createPartitionedModelServing(name string, replicas, partition int32) *workload.ModelServing {
@@ -925,17 +925,17 @@ func waitForPartitionState(t *testing.T, ctx context.Context, kthenaClient *clie
 			t.Logf("ServingGroup ordinals do not cover [0, %d): %v", replicas, ordinalStates)
 			return false
 		}
-		protectedCorrect, updatedCorrect := calculateGroupPartitionState(t, ordinalStates, partition, replicas, initialRevision, ms.Status.UpdateRevision)
+		protectedCorrect, updatedCorrect := calculateGroupPartitionState(t, ordinalStates, partition, replicas, initialRevision, controllerutils.ParseStatusRevision(ms.Status.UpdateRevision))
 		t.Logf("CurrentRevision: %s, UpdateRevision: %s, Protected: %d/%d, Updated: %d/%d",
-			ms.Status.CurrentRevision, ms.Status.UpdateRevision, protectedCorrect, partition, updatedCorrect, replicas-partition)
-		if ms.Status.CurrentRevision != initialRevision ||
-			ms.Status.UpdateRevision == "" ||
-			ms.Status.UpdateRevision == initialRevision ||
+			controllerutils.ParseStatusRevision(ms.Status.CurrentRevision), controllerutils.ParseStatusRevision(ms.Status.UpdateRevision), protectedCorrect, partition, updatedCorrect, replicas-partition)
+		if controllerutils.ParseStatusRevision(ms.Status.CurrentRevision) != initialRevision ||
+			controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == "" ||
+			controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == initialRevision ||
 			protectedCorrect != int(partition) ||
 			updatedCorrect != int(replicas-partition) {
 			return false
 		}
-		updateRevision = ms.Status.UpdateRevision
+		updateRevision = controllerutils.ParseStatusRevision(ms.Status.UpdateRevision)
 		return true
 	}, 3*time.Minute, 2*time.Second, "Partition state did not converge")
 
@@ -954,9 +954,9 @@ func waitForRollingUpdateConverged(t *testing.T, ctx context.Context, kthenaClie
 		if err != nil {
 			return false
 		}
-		if ms.Status.UpdateRevision == "" ||
-			ms.Status.UpdateRevision == initialRevision ||
-			ms.Status.CurrentRevision != ms.Status.UpdateRevision {
+		if controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == "" ||
+			controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == initialRevision ||
+			controllerutils.ParseStatusRevision(ms.Status.CurrentRevision) != controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) {
 			return false
 		}
 		if ms.Status.Replicas != replicas ||
@@ -976,7 +976,7 @@ func waitForRollingUpdateConverged(t *testing.T, ctx context.Context, kthenaClie
 			return false
 		}
 		for ordinal, state := range ordinalStates {
-			if state.Revision != ms.Status.UpdateRevision || state.Image != updatedImage {
+			if state.Revision != controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) || state.Image != updatedImage {
 				t.Logf("Ordinal %d not on UpdateRevision yet: revision=%s image=%s", ordinal, state.Revision, state.Image)
 				return false
 			}
@@ -1637,7 +1637,7 @@ func TestModelServingRolePartitionScaleUp(t *testing.T) {
 
 	initialMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initialMS.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision)
 	require.NotEmpty(t, initialRevision, "Initial CurrentRevision should be set")
 
 	updatedMS := initialMS.DeepCopy()
@@ -1691,10 +1691,10 @@ func TestModelServingRolePartitionScaleUp(t *testing.T) {
 			return false
 		}
 		ms, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
-		if err != nil || ms.Status.UpdateRevision == "" || ms.Status.UpdateRevision == initialRevision {
+		if err != nil || controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == "" || controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == initialRevision {
 			return false
 		}
-		updateRevision = ms.Status.UpdateRevision
+		updateRevision = controllerutils.ParseStatusRevision(ms.Status.UpdateRevision)
 		return true
 	}, 3*time.Minute, 2*time.Second, "Role partition state did not converge before scale up recovery test")
 
@@ -1844,7 +1844,7 @@ func TestModelServingRolePartitionScaleDown(t *testing.T) {
 
 	initialMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, modelServing.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	initialRevision := initialMS.Status.CurrentRevision
+	initialRevision := controllerutils.ParseStatusRevision(initialMS.Status.CurrentRevision)
 	require.NotEmpty(t, initialRevision, "Initial CurrentRevision should be set")
 
 	updatedMS := initialMS.DeepCopy()

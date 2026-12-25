@@ -346,7 +346,7 @@ func (r *coordinatedE2E) finish() {
 			}
 		}
 		ms, err := r.client.WorkloadV1alpha1().ModelServings(testNamespace).Get(r.ctx, r.ms.Name, metav1.GetOptions{})
-		if err != nil || ms.Status.ObservedGeneration != ms.Generation || ms.Status.CurrentRevision != r.revision || ms.Status.UpdateRevision != r.revision ||
+		if err != nil || ms.Status.ObservedGeneration != ms.Generation || controllerutils.ParseStatusRevision(ms.Status.CurrentRevision) != r.revision || controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) != r.revision ||
 			ms.Status.Replicas != 1 || ms.Status.AvailableReplicas != 1 || ms.Status.UpdatedReplicas != 1 {
 			return false, nil
 		}

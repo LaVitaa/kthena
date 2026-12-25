@@ -91,8 +91,8 @@ func TestHasPendingSurgeReportsCoordinatedRoleSurge(t *testing.T) {
 
 func TestCoordinatedSurgeKeepsRolloutInProgressUntilRetired(t *testing.T) {
 	c, ms := coordinatedSurgeStatusFixture(t, true)
-	ms.Status.CurrentRevision, ms.Status.UpdateRevision = "old-revision", utils.ModelServingRevision(ms)
-	_, err := utils.CreateControllerRevision(context.Background(), c.kubeClientSet, ms, "old-revision", ms.Spec.Template.Roles)
+	ms.Status.CurrentRevision, ms.Status.UpdateRevision = "oldrevision", utils.ModelServingRevision(ms)
+	_, err := utils.CreateControllerRevision(context.Background(), c.kubeClientSet, ms, "oldrevision", ms.Spec.Template.Roles)
 	require.NoError(t, err)
 	require.NoError(t, c.modelServingsInformer.GetIndexer().Update(ms))
 	_, err = c.modelServingClient.WorkloadV1alpha1().ModelServings(ms.Namespace).UpdateStatus(context.Background(), ms, metav1.UpdateOptions{})
@@ -105,7 +105,7 @@ func TestCoordinatedSurgeKeepsRolloutInProgressUntilRetired(t *testing.T) {
 
 	got, err := c.modelServingClient.WorkloadV1alpha1().ModelServings(ms.Namespace).Get(context.Background(), ms.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	require.Equal(t, "old-revision", got.Status.CurrentRevision,
+	require.Equal(t, utils.StatusRevisionName(got.Name, "oldrevision"), got.Status.CurrentRevision,
 		"CurrentRevision must not advance while ordinal 0 is vacant and surge ordinal 2 is unretired")
 }
 
@@ -149,7 +149,7 @@ func TestCoordinatedRolloutConditionReflectsPostActionState(t *testing.T) {
 	condition := apiMeta.FindStatusCondition(got.Status.Conditions, string(api.ModelServingCoordinatedRoleRolloutBlocked))
 	require.NotNil(t, condition)
 	// This sync completed the last in-place update, so its status must say so.
-	require.Equal(t, f.newRev, got.Status.CurrentRevision)
+	require.Equal(t, utils.StatusRevisionName(got.Name, f.newRev), got.Status.CurrentRevision)
 	require.Equal(t, metav1.ConditionFalse, condition.Status)
 	require.Equal(t, "RolloutComplete", condition.Reason,
 		"a stale pre-action policy would report an active rollout and block valid scale-downs in the webhook")

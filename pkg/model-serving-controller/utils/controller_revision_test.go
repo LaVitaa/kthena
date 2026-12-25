@@ -62,19 +62,19 @@ func TestCreateControllerRevision(t *testing.T) {
 	templateData := ms.Spec.Template.Roles
 
 	// Test creating a ControllerRevision
-	cr, err := CreateControllerRevision(ctx, client, ms, "revision-v1", templateData)
+	cr, err := CreateControllerRevision(ctx, client, ms, "revisionv1", templateData)
 	assert.NoError(t, err)
 	assert.NotNil(t, cr)
-	assert.Equal(t, "test-ms-revision-v1", cr.Name)
+	assert.Equal(t, "test-ms-revisionv1", cr.Name)
 	assert.Equal(t, "default", cr.Namespace)
 	assert.Equal(t, "test-ms", cr.Labels[ControllerRevisionLabelKey])
-	assert.Equal(t, "revision-v1", cr.Labels[ControllerRevisionRevisionLabelKey])
+	assert.Equal(t, "revisionv1", cr.Labels[ControllerRevisionRevisionLabelKey])
 
 	// A hash collision or corrupted historical snapshot must never be repaired
 	// by overwriting data referenced by live stable or surge resources.
-	_, err = CreateControllerRevision(ctx, client, ms, "revision-v1", []workloadv1alpha1.Role{{Name: "decode"}})
+	_, err = CreateControllerRevision(ctx, client, ms, "revisionv1", []workloadv1alpha1.Role{{Name: "decode"}})
 	assert.ErrorContains(t, err, "already exists with different template data")
-	persisted, err := GetControllerRevision(ctx, client, ms, "revision-v1")
+	persisted, err := GetControllerRevision(ctx, client, ms, "revisionv1")
 	assert.NoError(t, err)
 	roles, err := GetRolesFromControllerRevision(persisted)
 	assert.NoError(t, err)
@@ -109,18 +109,18 @@ func TestGetControllerRevision(t *testing.T) {
 	templateData := ms.Spec.Template.Roles
 
 	// Create multiple ControllerRevisions
-	revisions := []string{"revision-v1", "revision-v2", "revision-v3"}
+	revisions := []string{"revisionv1", "revisionv2", "revisionv3"}
 	for _, rev := range revisions {
 		_, err := CreateControllerRevision(ctx, client, ms, rev, templateData)
 		assert.NoError(t, err)
 	}
 
 	// GetControllerRevision should return the ControllerRevision
-	cr, err := GetControllerRevision(ctx, client, ms, "revision-v2")
+	cr, err := GetControllerRevision(ctx, client, ms, "revisionv2")
 	assert.NoError(t, err)
 	assert.NotNil(t, cr)
-	assert.Equal(t, "test-ms-revision-v2", cr.Name)
-	assert.Equal(t, "revision-v2", cr.Labels[ControllerRevisionRevisionLabelKey])
+	assert.Equal(t, "test-ms-revisionv2", cr.Name)
+	assert.Equal(t, "revisionv2", cr.Labels[ControllerRevisionRevisionLabelKey])
 
 	// A complete, owned suffix object is not a substitute for a missing source.
 	alias := cr.DeepCopy()
@@ -136,7 +136,7 @@ func TestGetControllerRevision(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, client.AppsV1().ControllerRevisions(ms.Namespace).Delete(ctx, cr.Name, metav1.DeleteOptions{}))
 	client.ClearActions()
-	missing, err := GetControllerRevision(ctx, client, ms, "revision-v2")
+	missing, err := GetControllerRevision(ctx, client, ms, "revisionv2")
 	require.NoError(t, err)
 	require.Nil(t, missing)
 	require.Len(t, client.Actions(), 1, "missing history must not probe a suffix alias")
@@ -149,7 +149,7 @@ func TestGetControllerRevision(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	missing, err = GetControllerRevision(ctx, client, ms, "revision-v2")
+	missing, err = GetControllerRevision(ctx, client, ms, "revisionv2")
 	require.ErrorIs(t, err, wantErr)
 	require.Nil(t, missing)
 }
@@ -181,8 +181,8 @@ func TestCleanupOldControllerRevisions_PreservesCurrentAndUpdateRevisions(t *tes
 		},
 		Status: workloadv1alpha1.ModelServingStatus{
 			// Set CurrentRevision and UpdateRevision to older revisions that would normally be deleted
-			CurrentRevision: "revision-v1",
-			UpdateRevision:  "revision-v5",
+			CurrentRevision: "revisionv1",
+			UpdateRevision:  "revisionv5",
 		},
 	}
 
@@ -190,7 +190,7 @@ func TestCleanupOldControllerRevisions_PreservesCurrentAndUpdateRevisions(t *tes
 
 	// Create a few revisions to test cleanup
 	// The revisions that are not CurrentRevision or UpdateRevision should be deleted
-	revisions := []string{"revision-v1", "revision-v2", "revision-v3", "revision-v4", "revision-v5"}
+	revisions := []string{"revisionv1", "revisionv2", "revisionv3", "revisionv4", "revisionv5"}
 	for _, rev := range revisions {
 		_, err := CreateControllerRevision(ctx, client, ms, rev, templateData)
 		assert.NoError(t, err)
@@ -233,9 +233,9 @@ func TestCleanupOldControllerRevisions_PreservesCurrentAndUpdateRevisions(t *tes
 		"UpdateRevision %s should be in remaining revisions", updateRevisionName)
 
 	// Verify other revisions (not CurrentRevision or UpdateRevision) are deleted
-	assert.False(t, remainingRevisionNames["revision-v2"], "revision-v2 should be deleted")
-	assert.False(t, remainingRevisionNames["revision-v3"], "revision-v3 should be deleted")
-	assert.False(t, remainingRevisionNames["revision-v4"], "revision-v4 should be deleted")
+	assert.False(t, remainingRevisionNames["revisionv2"], "revisionv2 should be deleted")
+	assert.False(t, remainingRevisionNames["revisionv3"], "revisionv3 should be deleted")
+	assert.False(t, remainingRevisionNames["revisionv4"], "revisionv4 should be deleted")
 
 	// The total number of preserved revisions should be exactly 2 (CurrentRevision and UpdateRevision)
 	assert.Equal(t, 2, len(list.Items),

@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	controllerutils "github.com/volcano-sh/kthena/pkg/model-serving-controller/utils"
 	"strings"
 	"testing"
 	"time"
@@ -277,7 +278,7 @@ func TestModelServingBootstrapRollingUpdateAndInPlaceFallback(t *testing.T) {
 
 	v1MS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, ms.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	v1Revision := v1MS.Status.CurrentRevision
+	v1Revision := controllerutils.ParseStatusRevision(v1MS.Status.CurrentRevision)
 	require.NotEmpty(t, v1Revision)
 	v1Snapshots := snapshotPods(t, ctx, kubeClient, ms.Name)
 	require.Len(t, v1Snapshots, 3)
@@ -298,8 +299,8 @@ func TestModelServingBootstrapRollingUpdateAndInPlaceFallback(t *testing.T) {
 
 	afterEditMS, err := kthenaClient.WorkloadV1alpha1().ModelServings(testNamespace).Get(ctx, ms.Name, metav1.GetOptions{})
 	require.NoError(t, err)
-	assert.Equal(t, v1Revision, afterEditMS.Status.CurrentRevision, "Strategy edit must not change CurrentRevision")
-	assert.Equal(t, v1Revision, afterEditMS.Status.UpdateRevision, "Strategy edit must not change UpdateRevision")
+	assert.Equal(t, v1Revision, controllerutils.ParseStatusRevision(afterEditMS.Status.CurrentRevision), "Strategy edit must not change CurrentRevision")
+	assert.Equal(t, v1Revision, controllerutils.ParseStatusRevision(afterEditMS.Status.UpdateRevision), "Strategy edit must not change UpdateRevision")
 	assert.Equal(t, v1Snapshots, snapshotPods(t, ctx, kubeClient, ms.Name), "Strategy edit must not recreate any Pod")
 
 	// Reset seed budget to 1 before triggering the image update.

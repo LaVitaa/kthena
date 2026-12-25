@@ -549,8 +549,8 @@ func TestCurrentV1CreationKeepsPodAndStoreHashAligned(t *testing.T) {
 			}
 			updated, err := c.modelServingClient.WorkloadV1alpha1().ModelServings(ms.Namespace).Get(context.Background(), ms.Name, metav1.GetOptions{})
 			require.NoError(t, err)
-			require.Equal(t, revision, updated.Status.CurrentRevision)
-			require.Equal(t, revision, updated.Status.UpdateRevision)
+			require.Equal(t, utils.StatusRevisionName(updated.Name, revision), updated.Status.CurrentRevision)
+			require.Equal(t, utils.StatusRevisionName(updated.Name, revision), updated.Status.UpdateRevision)
 			changed := ms.DeepCopy()
 			changed.Spec.Template.Roles[0].EntryTemplate.Spec.Containers[0].Image = "genuinely-new-image"
 			require.True(t, c.hasUpdateableOutdatedRole(changed, sg.Name, changed.Spec.Template.Roles[0], roles), "real template changes must remain outdated")

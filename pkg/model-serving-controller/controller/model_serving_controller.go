@@ -1069,8 +1069,8 @@ func (c *ModelServingController) scaleUpServingGroups(ctx context.Context, ms *w
 	var scaleUpErr error
 	forEachMissingOrdinal(expectedCount, existingOrdinals, max(0, expectedCount-len(servingGroupList)), func(ordinal int) bool {
 		revision := newRevision
-		if ordinal < partition && ms.Status.CurrentRevision != "" {
-			revision = ms.Status.CurrentRevision
+		if ordinal < partition && utils.ParseStatusRevision(ms.Status.CurrentRevision) != "" {
+			revision = utils.ParseStatusRevision(ms.Status.CurrentRevision)
 		}
 		// Persistence happens before reconciliation. Both desired and protected
 		// workloads must resolve their immutable snapshot before creating Pods.
@@ -1161,7 +1161,7 @@ func (c *ModelServingController) syncRoleReplicas(ctx context.Context, ms *workl
 				}
 				recreatedRevision := newRevision
 				if ordinal < partition {
-					recreatedRevision = ms.Status.CurrentRevision
+					recreatedRevision = utils.ParseStatusRevision(ms.Status.CurrentRevision)
 				}
 				if recreatedRevision != revision {
 					workload, historyErr := c.revisionHistory(ctx, ms).workload(ctx, recreatedRevision)
@@ -1383,7 +1383,7 @@ func (c *ModelServingController) scaleUpRoles(
 	createMissing := func(ordinal int) bool {
 		if partitionConfigured && partition > 0 && ordinal < partition {
 			if roleCoordination(ms) != nil {
-				baseline := ms.Status.CurrentRevision
+				baseline := utils.ParseStatusRevision(ms.Status.CurrentRevision)
 				if baseline == "" {
 					baseline = newRevision
 				}
@@ -1408,8 +1408,8 @@ func (c *ModelServingController) scaleUpRoles(
 			}
 			// Use CurrentRevision for partition-protected ordinals
 			revisionToUse := newRevision
-			if ms.Status.CurrentRevision != "" {
-				revisionToUse = ms.Status.CurrentRevision
+			if utils.ParseStatusRevision(ms.Status.CurrentRevision) != "" {
+				revisionToUse = utils.ParseStatusRevision(ms.Status.CurrentRevision)
 			}
 			// Observed protected replicas can still pin an older revision. Never
 			// guess by taking an arbitrary item from retained history.
@@ -1426,7 +1426,7 @@ func (c *ModelServingController) scaleUpRoles(
 				}
 			}
 			klog.V(4).Infof("scaleUpRoles: ordinal %d missing (partition-protected), revisionToUse=%s, currentRevision=%s",
-				ordinal, revisionToUse, ms.Status.CurrentRevision)
+				ordinal, revisionToUse, utils.ParseStatusRevision(ms.Status.CurrentRevision))
 
 			if err := createRole(ordinal, revisionToUse); err != nil {
 				scaleUpErr = fmt.Errorf("scaleUpRoles: failed to create role %s at ordinal %d in ServingGroup %s of ModelServing %s/%s: %w", targetRole.Name, ordinal, groupName, ms.Namespace, ms.Name, err)
@@ -1581,7 +1581,7 @@ func (c *ModelServingController) manageRoleReplicasPerGroup(
 				recreated := roleObj
 				recreated.Revision = newRevision
 				if ordinal < partition {
-					recreated.Revision = ms.Status.CurrentRevision
+					recreated.Revision = utils.ParseStatusRevision(ms.Status.CurrentRevision)
 				}
 				if recreated.Revision == newRevision && !allowTargetStart {
 					continue
@@ -2769,9 +2769,11 @@ func (c *ModelServingController) updateModelServingStatusInRound(ctx context.Con
 				if roleCoordination(latestMS) != nil && modelServingReplicas(latestMS) == 0 {
 					// Removing all groups supplies no evidence that an unfinished
 					// target template completed. Retain the last completed baseline.
-					currentRevision = copy.Status.CurrentRevision
+					currentRevision = utils.ParseStatusRevision(copy.Status.CurrentRevision)
 				}
-				needsUpdate := copy.Status.CurrentRevision != currentRevision || copy.Status.UpdateRevision != revision || copy.Status.LabelSelector != selector || conditionChanged
+				statusCurrentRevision := utils.StatusRevisionName(copy.Name, currentRevision)
+				statusUpdateRevision := utils.StatusRevisionName(copy.Name, revision)
+				needsUpdate := copy.Status.CurrentRevision != statusCurrentRevision || copy.Status.UpdateRevision != statusUpdateRevision || copy.Status.LabelSelector != selector || conditionChanged
 				// If previously there were unschedulable replicas or timestamp, we need to update the status accordingly.
 				needsUpdate = needsUpdate || copy.Status.UnschedulableReplicas != 0 || copy.Status.UnschedulableSince != nil
 				if roleCoordination(latestMS) != nil && modelServingReplicas(latestMS) == 0 {
@@ -2786,8 +2788,8 @@ func (c *ModelServingController) updateModelServingStatusInRound(ctx context.Con
 				if needsUpdate {
 					copy.Status.UnschedulableReplicas = 0
 					copy.Status.UnschedulableSince = nil
-					copy.Status.CurrentRevision = currentRevision
-					copy.Status.UpdateRevision = revision
+					copy.Status.CurrentRevision = statusCurrentRevision
+					copy.Status.UpdateRevision = statusUpdateRevision
 					copy.Status.LabelSelector = selector
 					_, updateErr := c.modelServingClient.WorkloadV1alpha1().ModelServings(copy.GetNamespace()).UpdateStatus(context.TODO(), copy, metav1.UpdateOptions{})
 					return updateErr
@@ -2906,7 +2908,7 @@ func (c *ModelServingController) updateModelServingStatusInRound(ctx context.Con
 		rolloutComplete := !pendingSurge && roleCountsComplete && updated == replicas && available == replicas && len(groups) == replicas
 
 		if copy.Status.CurrentRevision != "" {
-			currentRevision = copy.Status.CurrentRevision
+			currentRevision = utils.ParseStatusRevision(copy.Status.CurrentRevision)
 			if rolloutComplete {
 				currentRevision = updateRevision
 			}
@@ -2954,11 +2956,13 @@ func (c *ModelServingController) updateModelServingStatusInRound(ctx context.Con
 		}
 
 		revisionUpdated := false
-		if copy.Status.CurrentRevision != currentRevision || copy.Status.UpdateRevision != updateRevision {
+		statusCurrentRevision := utils.StatusRevisionName(copy.Name, currentRevision)
+		statusUpdateRevision := utils.StatusRevisionName(copy.Name, updateRevision)
+		if copy.Status.CurrentRevision != statusCurrentRevision || copy.Status.UpdateRevision != statusUpdateRevision {
 			shouldUpdate = true
 			revisionUpdated = true
-			copy.Status.CurrentRevision = currentRevision
-			copy.Status.UpdateRevision = updateRevision
+			copy.Status.CurrentRevision = statusCurrentRevision
+			copy.Status.UpdateRevision = statusUpdateRevision
 		}
 
 		if copy.Spec.RolloutStrategy == nil || copy.Spec.RolloutStrategy.RollingUpdateConfiguration == nil || copy.Spec.RolloutStrategy.RollingUpdateConfiguration.Partition == nil {

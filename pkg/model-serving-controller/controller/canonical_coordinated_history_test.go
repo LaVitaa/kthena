@@ -93,13 +93,13 @@ func TestCanonicalCoordinatedHistoryReusesLegacyIdentityAndAnchorsLiveEntry(t *t
 	for i := range old.Spec.Template.Roles {
 		old.Spec.Template.Roles[i].EntryTemplate.Spec.Containers[0].Env = []corev1.EnvVar{{Name: api.GroupSizeEnv, Value: "obsolete-user-value"}}
 	}
-	_, err := utils.CreateControllerRevision(context.Background(), c.kubeClientSet, old, "legacy-alias", old.Spec.Template.Roles)
+	_, err := utils.CreateControllerRevision(context.Background(), c.kubeClientSet, old, "legacyalias", old.Spec.Template.Roles)
 	require.NoError(t, err)
-	ms.Status.CurrentRevision, ms.Status.UpdateRevision = "legacy-alias", "legacy-alias"
+	ms.Status.CurrentRevision, ms.Status.UpdateRevision = "legacyalias", "legacyalias"
 	ctx := c.withRevisionHistory(withCoordinatedRound(context.Background(), ms), ms)
 	target, err := c.revisionHistory(ctx, ms).desiredRevision(ctx)
 	require.NoError(t, err)
-	require.Equal(t, "legacy-alias", target)
+	require.Equal(t, "legacyalias", target)
 	require.Equal(t, target, c.revisionTarget(ctx, ms))
 	require.NoError(t, c.persistCoordinatedRoleRevision(ctx, ms, target))
 	group := ms.Name + "-0"

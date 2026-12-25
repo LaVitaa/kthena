@@ -135,7 +135,7 @@ func TestModelServingCoordinatedInPlaceProgress(t *testing.T) {
 		if err != nil {
 			return false, err
 		}
-		return ms.Status.ObservedGeneration == ms.Generation && ms.Status.CurrentRevision == r.revision && ms.Status.UpdateRevision == r.revision &&
+		return ms.Status.ObservedGeneration == ms.Generation && controllerutils.ParseStatusRevision(ms.Status.CurrentRevision) == r.revision && controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) == r.revision &&
 			ms.Status.Replicas == 1 && ms.Status.AvailableReplicas == 1 && ms.Status.UpdatedReplicas == 1, nil
 	})
 }
@@ -235,7 +235,7 @@ func newCoordinatedInPlaceE2E(t *testing.T) *coordinatedInPlaceE2E {
 		if err != nil {
 			return false, err
 		}
-		if ms.Status.AvailableReplicas != 1 || ms.Status.CurrentRevision != r.sourceRevision || ms.Status.UpdateRevision != r.sourceRevision || ms.Status.ObservedGeneration != ms.Generation {
+		if ms.Status.AvailableReplicas != 1 || controllerutils.ParseStatusRevision(ms.Status.CurrentRevision) != r.sourceRevision || controllerutils.ParseStatusRevision(ms.Status.UpdateRevision) != r.sourceRevision || ms.Status.ObservedGeneration != ms.Generation {
 			return false, nil
 		}
 		for _, pod := range pods {

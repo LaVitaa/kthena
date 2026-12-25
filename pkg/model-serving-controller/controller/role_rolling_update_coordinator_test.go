@@ -54,11 +54,11 @@ func TestRoleTemplateChangedExcludesUnchangedAndNewRoles(t *testing.T) {
 		},
 	}
 	kubeClient := kubefake.NewSimpleClientset()
-	_, err := utils.CreateControllerRevision(context.Background(), kubeClient, ms, "old-revision", oldRoles)
+	_, err := utils.CreateControllerRevision(context.Background(), kubeClient, ms, "oldrevision", oldRoles)
 	require.NoError(t, err)
 
 	controller := &ModelServingController{kubeClientSet: kubeClient}
-	oldRoleByName, err := controller.roleSpecsFromRevision(ms, "old-revision")
+	oldRoleByName, err := controller.roleSpecsFromRevision(ms, "oldrevision")
 	require.NoError(t, err)
 	assert.True(t, roleTemplateChanged(oldRoleByName, ms.Spec.Template.Roles[0]))
 	assert.False(t, roleTemplateChanged(oldRoleByName, ms.Spec.Template.Roles[1]))
@@ -563,21 +563,21 @@ func TestResolveRoleRolloutPolicyAppliesDependencyAndSkew(t *testing.T) {
 		},
 	}
 	kubeClient := kubefake.NewSimpleClientset()
-	_, err := utils.CreateControllerRevision(context.Background(), kubeClient, ms, "old-revision", oldRoles)
+	_, err := utils.CreateControllerRevision(context.Background(), kubeClient, ms, "oldrevision", oldRoles)
 	require.NoError(t, err)
-	recordTestRevision(t, kubeClient, ms, "new-revision")
+	recordTestRevision(t, kubeClient, ms, "newrevision")
 	controller := &ModelServingController{kubeClientSet: kubeClient, store: datastore.New()}
 	nsn := utils.GetNamespaceName(ms)
-	controller.store.AddServingGroup(nsn, 0, "old-revision")
+	controller.store.AddServingGroup(nsn, 0, "oldrevision")
 	for _, roleName := range []string{"a", "b"} {
 		for ordinal := 0; ordinal < 2; ordinal++ {
 			roleID := fmt.Sprintf("%s-%d", roleName, ordinal)
-			controller.store.AddRole(nsn, "test-ms-0", roleName, roleID, "old-revision", "old-hash")
+			controller.store.AddRole(nsn, "test-ms-0", roleName, roleID, "oldrevision", "old-hash")
 			require.NoError(t, controller.store.UpdateRoleStatus(nsn, "test-ms-0", roleName, roleID, datastore.RoleRunning))
 		}
 	}
 	t.Run("dependency blocks upstream target-version scale up", func(t *testing.T) {
-		policy, err := controller.resolveRoleRolloutPolicy(context.Background(), ms, "new-revision")
+		policy, err := controller.resolveRoleRolloutPolicy(context.Background(), ms, "newrevision")
 		require.NoError(t, err)
 		plan := policy.group("test-ms-0")
 		assert.False(t, plan.roles["a"].allowTargetStart)
@@ -589,10 +589,10 @@ func TestResolveRoleRolloutPolicyAppliesDependencyAndSkew(t *testing.T) {
 		bTargetHash, err := utils.RoleRevisionHash(ms, "b")
 		require.NoError(t, err)
 		controller.store.DeleteRole(nsn, "test-ms-0", "b", "b-0")
-		controller.store.AddRole(nsn, "test-ms-0", "b", "b-0", "new-revision", bTargetHash)
+		controller.store.AddRole(nsn, "test-ms-0", "b", "b-0", "newrevision", bTargetHash)
 		require.NoError(t, controller.store.UpdateRoleStatus(nsn, "test-ms-0", "b", "b-0", datastore.RoleRunning))
 
-		policy, err := controller.resolveRoleRolloutPolicy(context.Background(), ms, "new-revision")
+		policy, err := controller.resolveRoleRolloutPolicy(context.Background(), ms, "newrevision")
 		require.NoError(t, err)
 		plan := policy.group("test-ms-0")
 		assert.True(t, plan.roles["a"].allowTargetStart)
@@ -623,12 +623,12 @@ func TestCoordinatedRoleSelectionCountsStartedReplicasOutsideEffectiveRange(t *t
 	}
 	store := datastore.New()
 	nsn := utils.GetNamespaceName(ms)
-	store.AddServingGroup(nsn, 0, "old-revision")
+	store.AddServingGroup(nsn, 0, "oldrevision")
 	for _, roleSpec := range ms.Spec.Template.Roles {
 		targetHash, err := utils.RoleRevisionHash(ms, roleSpec.Name)
 		require.NoError(t, err)
 		for ordinal := 0; ordinal < 10; ordinal++ {
-			hash, revision := "old", "old-revision"
+			hash, revision := "old", "oldrevision"
 			if roleSpec.Name == "a" && ordinal == 0 {
 				hash, revision = targetHash, "target-revision"
 			}
@@ -646,10 +646,10 @@ func TestCoordinatedRoleSelectionCountsStartedReplicasOutsideEffectiveRange(t *t
 	require.NoError(t, err)
 	plan := &decision
 
-	recordDifferentRevision(t, controller, ms, "old-revision")
+	recordDifferentRevision(t, controller, ms, "oldrevision")
 	recordTestRevision(t, controller.kubeClientSet, ms, "target-revision")
 	selected, hasOutdated, err := controller.rolesToDeleteForRoleRollingUpdate(ms, datastore.ServingGroup{
-		Name: "test-ms-0", Revision: "old-revision", Status: datastore.ServingGroupRunning,
+		Name: "test-ms-0", Revision: "oldrevision", Status: datastore.ServingGroupRunning,
 	}, plan)
 	require.NoError(t, err)
 	assert.True(t, hasOutdated)
@@ -1091,11 +1091,11 @@ func TestResolveRoleRolloutStateKeepsTerminatingStartAfterRestart(t *testing.T) 
 }
 
 func TestResolveRoleRolloutPolicyReportsMissingBaselineRevision(t *testing.T) {
-	ms := mergeReadyModelServing("missing-baseline", 1, 1)
-	ms.Status.CurrentRevision = "completed-revision"
+	ms := mergeReadyModelServing("missingbaseline", 1, 1)
+	ms.Status.CurrentRevision = "completedrevision"
 	c := newRevisionTestController(t, ms)
 	c.store.AddServingGroup(utils.GetNamespaceName(ms), 0, "older-group-revision")
 
 	_, err := c.resolveRoleRolloutPolicy(context.Background(), ms, utils.ModelServingRevision(ms))
-	require.ErrorContains(t, err, "ControllerRevision completed-revision for ServingGroup missing-baseline-0")
+	require.ErrorContains(t, err, "ControllerRevision completedrevision for ServingGroup missingbaseline-0")
 }

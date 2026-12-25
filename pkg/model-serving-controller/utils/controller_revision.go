@@ -228,10 +228,10 @@ func CleanupOldControllerRevisions(
 	// Get the revision names that must be preserved (CurrentRevision and UpdateRevision)
 	var currentRevisionName, updateRevisionName string
 	if ms.Status.CurrentRevision != "" {
-		currentRevisionName = GenerateControllerRevisionName(ms.Name, ms.Status.CurrentRevision)
+		currentRevisionName = GenerateControllerRevisionName(ms.Name, ParseStatusRevision(ms.Status.CurrentRevision))
 	}
 	if ms.Status.UpdateRevision != "" {
-		updateRevisionName = GenerateControllerRevisionName(ms.Name, ms.Status.UpdateRevision)
+		updateRevisionName = GenerateControllerRevisionName(ms.Name, ParseStatusRevision(ms.Status.UpdateRevision))
 	}
 	preservedRevisionNames := make(map[string]struct{}, len(referencedRevisions)+2)
 	if currentRevisionName != "" {
